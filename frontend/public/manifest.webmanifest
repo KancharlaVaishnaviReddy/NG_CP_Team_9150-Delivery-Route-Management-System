@@ -1,0 +1,13 @@
+{
+  "name": "Routely Delivery Operations",
+  "short_name": "Routely",
+  "description": "Dispatch, drive and track deliveries.",
+  "start_url": "/driver",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111114",
+  "theme_color": "#111114",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

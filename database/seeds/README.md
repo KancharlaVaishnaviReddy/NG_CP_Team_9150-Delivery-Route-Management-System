@@ -1,0 +1,3 @@
+# Seed data
+
+The Spring Boot application seeds the initial administrator from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` when both are configured. Optional demo records are controlled by `SEED_DEMO_DATA=true`. The demo seed creates five driver fleet records, five vehicles, and five pending orders. Only the driver account configured by `SEED_DRIVER_EMAIL` and `SEED_DRIVER_PASSWORD` can sign in; the other four driver records are sample fleet entries without login accounts. Seeding is idempotent and does not replace existing records. See the root `.env.example` and `backend/README.md` for configuration.

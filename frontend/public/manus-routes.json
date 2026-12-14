@@ -1,0 +1,16 @@
+{
+  "routes": [
+    { "path": "/login", "access": "public" },
+    { "path": "/track/:token", "access": "public" },
+    { "path": "/", "access": "authenticated" },
+    { "path": "/orders", "access": "authenticated" },
+    { "path": "/planner", "access": "authenticated" },
+    { "path": "/drivers", "access": "authenticated" },
+    { "path": "/vehicles", "access": "authenticated" },
+    { "path": "/depots", "access": "authenticated" },
+    { "path": "/tracking", "access": "authenticated" },
+    { "path": "/analytics", "access": "authenticated" },
+    { "path": "/notifications", "access": "authenticated" },
+    { "path": "/driver", "access": "authenticated" }
+  ]
+}
