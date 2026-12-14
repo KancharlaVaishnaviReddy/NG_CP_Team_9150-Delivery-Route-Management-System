@@ -1,63 +1,247 @@
-# Routely — Delivery Route Management System
+Routely
+Delivery Route Management System
 
-Routely is a delivery operations application with dispatcher planning, driver shift workflows, customer tracking, proof of delivery, notifications and analytics.
+A unified full-stack web and PWA platform that automates last-mile delivery, from order intake and route optimization to live driver tracking, proof of delivery and daily reporting.
 
-## Stack
+Features • Tech Stack • Architecture • Getting Started • API • Roadmap • Team
 
-- Frontend: React, TypeScript and Vite (unchanged).
-- Backend: Java 21, Spring Boot 3.4, Spring JDBC, JWT and BCrypt.
-- Data: PostgreSQL/PostGIS for Compose; SQLite is supported for local development. Schema initialization runs at application startup.
+Routely connects Admins, Dispatchers and Drivers inside a single role-based system, while giving customers a secure public tracking view for their deliveries.
 
-## Requirements and quick start
+Table of Contents
+Problem Statement
 
-Install Docker Desktop/Engine with Compose, Node.js (for frontend-only development), and Git. For direct backend runs, install Java 21 (the included Maven Wrapper downloads a compatible Maven version).
+Manual delivery planning creates bottlenecks across dispatch teams, drivers and customers:
 
-1. Copy `.env.example` to `.env`, then replace database/admin/JWT example secrets.
-2. Start the full stack:
+Challenge	Impact
+Slow manual planning	Building routes with spreadsheets and phone calls takes hours and causes duplicate entries or missed orders.
+Inefficient routing	Hand-planned routes often overlook vehicle capacity, delivery time windows and driver shift durations, increasing fuel usage and late deliveries.
+No real-time visibility	Dispatchers can't see driver progress live, and customers can't track their order status.
+Poor accountability	Failed deliveries and proof of delivery (POD) are recorded inconsistently, leading to disputes and weak reporting.
+Proposed Solution
 
-   ```bash
-   docker compose up --build
-   ```
+Routely digitizes the end-to-end delivery lifecycle in one role-based platform:
 
-   On startup, the API creates the schema, seeds the admin (and optional demo records when `SEED_DEMO_DATA=true`) and listens on port 8000. Open the web application at [http://localhost:3000](http://localhost:3000), API readiness at [http://localhost:8000/health](http://localhost:8000/health), and API docs at [http://localhost:8000/docs](http://localhost:8000/docs).
-3. Sign in with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env`. Change those credentials before any non-local use.
+Order Management: Dispatchers create orders manually or via CSV import, with OpenStreetMap/Nominatim address geocoding.
+Automated Route Optimization: An asynchronous Java nearest-feasible heuristic builds routes while enforcing vehicle capacity, delivery time windows, service times, depot return and driver shift limits.
+Live Tracking: Active driver GPS pings appear on an interactive dispatcher map in real time (only when shift and tracking consent are active).
+Driver PWA & Proof of Delivery: Drivers run routes from a mobile-friendly PWA, capture recipient signatures and optional photos, and queue stop updates offline when connectivity drops.
+Key Features
+Role-Based Access Control: Dedicated workflows for admin, dispatcher and driver accounts, secured with JWT access tokens, routely_refresh HttpOnly refresh cookies and BCrypt password hashing.
+Order Intake & Bounded CSV Import: Create, edit, cancel and bulk-import orders (up to MAX_CSV_BYTES, default 5 MiB) with automatic geocoding.
+Nearest-Feasible Route Heuristic: Calculates Haversine distances (Earth radius 6371.0088 km, estimated speed 30 km/h), checks vehicle capacities, applies delivery window waits, accounts for per-stop service minutes and depot return, and reports unassigned orders with reasons.
+Manual Route Editing: Reorder stops, add stops to draft routes, reassign drivers/vehicles/depots and publish routes with one-time customer tracking tokens.
+Driver PWA & Offline Sync: Installable PWA (manifest.webmanifest + sw.js) with shift start/end, stop status updates (delivered, failed, rescheduled) and signature/photo proof uploads.
+Live Map & Public Tracking: Leaflet + OpenStreetMap dispatcher board with WebSocket location updates, plus token/reference-based public order tracking.
+Analytics & Daily Reports: Delivery rates, average delivery duration, per-driver breakdowns and daily summary metrics powered by Recharts.
+Core Modules
+Module	Responsibilities
+Authentication & Admin	JWT login/refresh/logout, BCrypt hashing, role enforcement (admin, dispatcher, driver), user management and audit logs.
+Order Management	Customer & order CRUD, bounded CSV import, status lifecycle (pending, assigned, etc.) and Nominatim geocoding.
+Fleet & Depots	Drivers (shift limits), vehicles (capacity & type) and depots (origin/return coordinates).
+Route Optimization & Editing	Async jobs (queued → running → completed/failed), route CRUD, stop reordering and publishing.
+Driver PWA & Proof of Delivery	Shift & consent tracking, stop execution, failed-delivery reasons, signature/photo POD storage and offline queueing.
+Live Tracking, Notifications & Reports	Live driver cards, WebSocket location broadcasts, public tracking endpoint, daily/analytics reports and configurable email/SMS/push channels.
+Technology Stack
+Layer	Technologies
+Frontend	React 18, TypeScript, Vite, Custom CSS, React Router, TanStack React Query, Leaflet & React-Leaflet (OpenStreetMap), Recharts, Lucide Icons
+Backend	Java 21, Spring Boot 3.4, Spring JDBC, Spring WebSocket, Spring Security Crypto (BCrypt), JJWT (0.12.6), Apache Commons CSV, SpringDoc OpenAPI (Swagger UI)
+Database	PostgreSQL / PostGIS (postgis/postgis:16-3.4) for Docker Compose; SQLite (sqlite-jdbc) for local development; startup schema initialization (schema.sql, 16 tables)
+Infrastructure & Tools	Docker, Docker Compose, Nginx (serving the built frontend), Maven Wrapper (mvnw), Vitest, Makefile
+System Architecture & Workflow
+End-to-End Delivery Workflow
+1. Add / Import Orders
+2. Geocode & Validate
+3. Async Route Optimization
+4. Review, Edit & Publish
+5. Driver Shift & Delivery + POD
+6. Live Map & Daily Reports
+Asynchronous Route Optimization
 
-Useful commands:
+Optimization requests run in an in-process two-thread Java ExecutorService, so HTTP requests return immediately while routes are computed.
 
-```bash
-docker compose ps
-docker compose logs -f api web
-docker compose down
-```
+Nearest-Feasible Heuristic
+Java Executor (2 threads)
+PostgreSQL / SQLite
+Spring Boot API
+Web App (React)
+Nearest-Feasible Heuristic
+Java Executor (2 threads)
+PostgreSQL / SQLite
+Spring Boot API
+Web App (React)
+Submitted after DB commit
+POST /api/v1/routes/optimize
+Save optimization_jobs record (status: queued)
+202 Accepted (job_id + /api/v1/jobs/{id})
+Submit job
+Mark status = running & load eligible orders, fleet, depot
+Run nearest-feasible capacity, window & shift checks
+Computed routes + unassigned orders
+Save routes, stops, ETAs & mark job completed
+GET /api/v1/jobs/{id} (poll)
+Return job status, routes & unassigned reasons
+Project Structure
+text
+routely/
+├── backend/
+│   ├── Dockerfile
+│   ├── pom.xml
+│   ├── mvnw / mvnw.cmd
+│   └── src/
+│       ├── main/java/com/routely/api/   # Spring Boot controllers, optimization heuristic, security, WebSocket & seeding
+│       ├── main/resources/
+│       │   ├── application.properties
+│       │   └── schema.sql               # 16 domain tables + indexes initialized at startup
+│       └── test/java/com/routely/api/   # Backend unit/compatibility tests
+├── frontend/
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   ├── package.json
+│   ├── public/                          # PWA manifest.webmanifest, sw.js & icons
+│   └── src/
+│       ├── components/                  # MapView (Leaflet) & shared UI components
+│       ├── lib/                         # API client, auth helpers & React Query hooks
+│       └── pages/                       # Overview, Orders, Planner, Driver PWA, Tracking, Fleet & Analytics
+├── database/
+│   └── README.md                        # Schema initialization & migration notes
+├── scripts/
+│   ├── check_env.py                     # Validates required secrets in .env before Compose startup
+│   └── package_project.py
+├── docker-compose.yml                   # PostGIS + Spring Boot API + Nginx Frontend
+├── Makefile                             # Helper targets: init, up, down, logs, test, package
+└── .env.example                         # Environment variable template
+Getting Started
+Prerequisites
+Docker & Docker Compose (recommended for full-stack setup)
+Java 21 (to run the backend directly; Maven Wrapper ./mvnw is included)
+Node.js & npm (to run the frontend directly)
+Python 3 (optional, for Makefile environment checks)
+Quick Start with Docker Compose
 
-`docker compose down -v` deletes PostgreSQL and uploaded-proof volumes. Back up important data before removing volumes.
+1. Create your environment file
 
-## Run backend locally
+bash
+cp .env.example .env
 
-From the project root, use Java 21 and Maven:
+[!IMPORTANT] Replace all placeholder passwords and secrets in .env, notably POSTGRES_PASSWORD, JWT_SECRET (at least 32 characters) and SEED_ADMIN_PASSWORD (at least 12 characters).
 
-```bash
+2. Build and start all services
+
+bash
+docker compose up --build
+
+Or use the Makefile, which also runs scripts/check_env.py:
+
+bash
+make up
+
+3. Access the application
+
+Service	URL
+Web Application	http://localhost:3000
+API Health Check	http://localhost:8000/health
+Swagger UI (API Docs)	http://localhost:8000/docs
+OpenAPI Spec	http://localhost:8000/openapi.json
+
+4. Sign in
+
+Use the SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD configured in .env.
+
+[!TIP] With SEED_DEMO_DATA=true, sample dispatcher, driver, depot, vehicle and order records are also created on startup.
+
+Common Docker commands
+Running Locally (Without Docker)
+1. Start the backend (SQLite)
+macOS / Linux
+bash
 cd backend
 APP_DATABASE_URL=sqlite:///./routely-dev.db \
-SEED_ADMIN_EMAIL=admin@example.com \
-SEED_ADMIN_PASSWORD='a-unique-password-at-least-12-chars' \
+SEED_ADMIN_EMAIL=admin@routely.local \
+SEED_ADMIN_PASSWORD='ChangeMe-Admin-2026!' \
 ./mvnw spring-boot:run
-```
+Windows PowerShell
 
-The SQLite file is created in `backend/`. For PostgreSQL, set `APP_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/routely` (the compatibility Python URL form is translated to JDBC), plus `POSTGRES_USER` and `POSTGRES_PASSWORD`. Vite continues to proxy `/api` to port 8000. Frontend-only development remains:
+[!NOTE] To run against PostgreSQL instead, set APP_DATABASE_URL=jdbc:postgresql://localhost:5432/routely (or postgresql+psycopg://...) along with POSTGRES_USER and POSTGRES_PASSWORD.
 
-```bash
-cd frontend && npm install && npm run dev -- --host 0.0.0.0
-```
+2. Start the frontend
+bash
+cd frontend
+npm install
+npm run dev
 
-## Backend capabilities
+The Vite dev server runs on port 3000 and proxies /api and /ws requests to http://localhost:8000.
 
-All application HTTP routes are under `/api/v1` (health is `/health`). The API provides auth and user administration; geocoding; customer/order CRUD and bounded CSV import; driver, vehicle, depot and audit CRUD; asynchronous optimization jobs; route CRUD, stop editing/reordering/moving, publish/reoptimize and public tracking; driver consent, shifts and location; proof uploads; dashboard/analytics/reports; and notification settings/send. See [backend/README.md](backend/README.md) for configuration and API notes.
+Running Tests
+bash
+# Backend tests
+cd backend && ./mvnw test
 
-Route distance uses Haversine distance with Earth radius 6371.0088 km. Dispatch recalculation estimates travel at 30 km/h, applies service windows, returns to depot and checks vehicle capacity and shift duration. Optimization jobs use deterministic nearest-feasible allocation with capacity and delivery-window checks.
+# Frontend tests (from the repository root)
+cd frontend && npm test -- --run
 
-## Configuration and privacy
+Or run make test from the repository root.
 
-The application honors `APP_DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`, `CORS_ORIGINS`, `COOKIE_SECURE`, `COOKIE_SAMESITE`, `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `MAX_CSV_BYTES`, `TRACKING_TOKEN_HOURS`, seed variables and geocoder settings. Browser refresh tokens use the `routely_refresh` HttpOnly cookie at `/api/v1/auth`; JSON refresh-token fallback remains supported. Proof files persist in the configured upload directory. Tracking writes require a current consent and active shift.
+Configuration & Security
 
-Optional email/SMS/push providers require deployment-specific configuration. Do not treat an unconfigured channel as delivered. Use HTTPS, a strong JWT secret, restricted CORS, secure cookies and suitable backups in production. Review applicable privacy obligations before deployment; this project is not a compliance certification.
+Key environment variables, defined in .env.example:
+
+Variable	Purpose	Default / Example
+APP_DATABASE_URL	PostgreSQL or SQLite connection URL	sqlite:///./routely-dev.db / JDBC Postgres
+JWT_SECRET	HMAC secret for signing JWTs (min 32 chars)	Required
+JWT_ACCESS_MINUTES / JWT_REFRESH_DAYS	Token lifetimes	30 / 14
+CORS_ORIGINS	Allowed frontend origins	http://localhost:3000
+COOKIE_SECURE / COOKIE_SAMESITE	Refresh cookie flags (routely_refresh)	false / lax
+UPLOAD_DIR / MAX_UPLOAD_BYTES	Proof-of-delivery storage & size limit	./uploads / 8388608 (8 MiB)
+MAX_CSV_BYTES	Order CSV import size limit	5242880 (5 MiB)
+TRACKING_TOKEN_HOURS	Customer tracking link expiration	24
+GEOCODER_URL / GEOCODER_USER_AGENT	Nominatim endpoint & User-Agent	Nominatim search URL
+SEED_*	Initial admin and optional demo accounts	See .env.example
+SMTP_*, TWILIO_*, PUSH_WEBHOOK_*	Optional email, SMS and push providers	Disabled unless configured
+
+[!NOTE] Location pings are accepted only when the driver has both an active shift and recorded tracking consent.
+
+[!WARNING] For production, enable HTTPS, set COOKIE_SECURE=true, use a strong random JWT_SECRET, restrict CORS_ORIGINS, and back up PostgreSQL and upload volumes regularly.
+
+API Overview
+
+All application endpoints are served under /api/v1 (with /health at root). Interactive documentation is available at /docs when the backend is running.
+
+Area	Endpoints
+Auth & Users	POST /api/v1/auth/login, POST /api/v1/auth/refresh, POST /api/v1/auth/logout, GET /api/v1/auth/me, /api/v1/auth/users
+Orders & Customers	Order CRUD, bounded CSV import, customer CRUD, /api/v1/geocode
+Fleet & Depots	Drivers, vehicles, depots and audit logs
+Routing & Optimization	POST /api/v1/routes/optimize, GET /api/v1/jobs/{id}, route CRUD, stop addition/reordering, route publishing
+Driver & Tracking	Shift start/end, tracking consent, POST /api/v1/tracking/location, GET /api/v1/tracking/drivers, GET /api/v1/public/track/{token}
+Proofs, Reports & Notifications	Proof upload/download, dashboard metrics, analytics, daily reports, notification settings/dispatch
+
+For backend implementation details, see backend/README.md.
+
+Goals & Future Work
+Project Goals
+Reduce manual route planning time from hours to minutes.
+Target a 15–25% reduction in route distance/fuel consumption and 95%+ on-time delivery.
+
+[!NOTE] These are target metrics. Empirical field benchmarking has not yet been measured.
+
+Roadmap
+[ ] Benchmark route quality and delivery KPIs against an OR-Tools CVRPTW solver to evaluate solver parity.
+[ ] Replace the in-process two-thread executor with durable background job processing.
+[ ] Enable and test end-to-end customer/dispatcher notifications (SMTP, Twilio SMS, push webhooks).
+[ ] Evaluate traffic-aware dynamic rerouting.
+[ ] Consider a native mobile app only if Driver PWA background tracking proves insufficient.
+Team & Academic Details
+	
+Program	Next Gen Employability Program: Java Full Stack & AI Engineering
+Team ID	NG_CP_Team_9150
+Institution	Geethanjali College of Engineering and Technology
+Team Members	Bandaru Likhitha
+Kancharla Vaishnavi Reddy
+Annamraj Spandana
+
+[!NOTE] Educational project content curated from online and offline resources for academic and learning purposes only.
+
+References
+Spring Boot Documentation
+React Documentation
+PostGIS Documentation
+Google OR-Tools (Optimization Reference)
